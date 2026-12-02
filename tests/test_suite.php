@@ -213,4 +213,19 @@ $pdo->exec("DELETE FROM history WHERE id = {$aaId}");
 
 echo "[PASS] 12. Title track preservation & Album Artist support (Single Navidrome entity)\n";
 
+// 13. Respect save_m3u setting in /api/playlist/create-m3u
+$prevSaveM3u = Sounify\Config::get('save_m3u', '1');
+Sounify\Config::set('save_m3u', '0');
+$_SERVER['REQUEST_URI'] = '/api/playlist/create-m3u';
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$_SESSION['sounify_authenticated'] = true;
+$_POST = ['name' => 'Disabled Test', 'files' => ['dummy.mp3']];
+ob_start();
+$app = new Sounify\App();
+$app->run();
+$m3uRes = json_decode(ob_get_clean(), true);
+Sounify\Config::set('save_m3u', $prevSaveM3u);
+assert(isset($m3uRes['skipped']) && $m3uRes['skipped'] === true, "create-m3u did not respect save_m3u=0");
+echo "[PASS] 13. M3U generation respects save_m3u setting\n";
+
 echo "\nALL TESTS PASSED SUCCESSFULLY!\n";

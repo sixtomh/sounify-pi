@@ -152,8 +152,8 @@ class App
             'ttf'  => 'font/ttf',
         ];
 
-        $normReal = $realFile ? str_replace('\\', '/', $realFile) : '';
-        $normPub  = str_replace('\\', '/', $realPublic);
+        $normReal = $realFile ? rtrim(str_replace('\\', '/', $realFile), '/') : '';
+        $normPub  = rtrim(str_replace('\\', '/', $realPublic), '/') . '/';
         $isInsidePublic = $normReal !== '' && (str_starts_with($normReal, $normPub) || stripos($normReal, $normPub) === 0);
 
         if ($realFile && $isInsidePublic) {
@@ -646,17 +646,22 @@ class App
                 $fetchStmt->execute($sanitizedIds);
                 $updatedTracks = $fetchStmt->fetchAll();
                 $taggedCount = 0;
+                $cacheDir = dirname(__DIR__) . '/storage/covers';
                 foreach ($updatedTracks as $t) {
                     $fp = (string)($t['file_path'] ?? '');
                     if ($fp !== '' && file_exists($fp) && is_file($fp)) {
                         try {
+                            $tid = (int) $t['id'];
+                            $cachedCover = "{$cacheDir}/{$tid}.jpg";
+                            $coverPath = file_exists($cachedCover) ? $cachedCover : null;
                             $tagger->tagAudio($fp, [
                                 'title' => $t['title'],
                                 'artist' => $t['artist'],
                                 'album' => $t['album'],
+                                'album_artist' => $t['album_artist'] ?? '',
                                 'year' => $t['year'],
                                 'genre' => $t['genre'],
-                            ]);
+                            ], $coverPath);
                             $taggedCount++;
                         } catch (\Throwable) {}
                     }
@@ -710,11 +715,23 @@ class App
 
                 $deletedFiles = 0;
                 $cacheDir = dirname(__DIR__) . '/storage/covers';
+                $downloadDir = realpath(Config::getDownloadDir()) ?: Config::getDownloadDir();
                 foreach ($tracks as $t) {
                     $fp = (string)($t['file_path'] ?? '');
                     if ($fp !== '' && file_exists($fp) && is_file($fp)) {
                         if (@unlink($fp)) {
                             $deletedFiles++;
+                        }
+                        $dir = dirname($fp);
+                        $realDir = realpath($dir) ?: $dir;
+                        if (is_dir($dir) && $realDir !== $downloadDir) {
+                            $remaining = glob($dir . '/*.{mp3,flac,m4a,opus,ogg,wav,aac}', GLOB_BRACE) ?: [];
+                            if (empty($remaining)) {
+                                foreach (glob($dir . '/*.{jpg,jpeg,png,webp}', GLOB_BRACE) ?: [] as $img) {
+                                    @unlink($img);
+                                }
+                                @rmdir($dir);
+                            }
                         }
                     }
                     $cPath = "{$cacheDir}/{$t['id']}.jpg";
@@ -1034,6 +1051,10 @@ class App
                 return;
 
             case '/api/playlist/create-m3u':
+                if (!Config::getBool('save_m3u', true)) {
+                    echo json_encode(['success' => true, 'skipped' => true, 'message' => 'M3U generation disabled in settings']);
+                    return;
+                }
                 $name = trim($input['name'] ?? 'Playlist');
                 $files = $input['files'] ?? [];
                 if (empty($files)) {

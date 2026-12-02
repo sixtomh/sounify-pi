@@ -62,7 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!navigator.clipboard || !navigator.clipboard.readText) return;
     try {
       const text = (await navigator.clipboard.readText()).trim();
-      const match = text.match(/https?:\/\/open\.spotify\.com\/(track|album|playlist|artist)\/[a-zA-Z0-9]+/i);
+      const match = text.match(/(?:https?:\/\/(?:open\.)?spotify\.com\/(?:intl-[a-zA-Z0-9_-]+\/)?(?:track|album|playlist|artist)\/[a-zA-Z0-9]+|spotify:(?:track|album|playlist|artist):[a-zA-Z0-9]+)/i);
       if (match && match[0]) {
         const foundUrl = match[0];
         if (foundUrl === lastDismissedClipboardUrl) return;
@@ -472,8 +472,10 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   let isFetchingJobs = false;
+  let lastJobsSignature = '';
+  let lastActiveJobsCount = 0;
 
-  async function loadJobs() {
+  async function loadJobs(forceRender = false) {
     if (isFetchingJobs) return;
     isFetchingJobs = true;
     try {
@@ -483,6 +485,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const activeCount = jobs.filter(j => j.status === 'downloading' || j.status === 'pending').length;
       const doneCount = jobs.filter(j => j.status === 'done').length;
+
+      // Refresh library & home stats when downloads transition to completed
+      if (lastActiveJobsCount > 0 && activeCount < lastActiveJobsCount) {
+        if (typeof loadHomeStats === 'function') loadHomeStats();
+        if (document.getElementById('panel-library')?.classList.contains('active')) {
+          loadLibrary(true);
+        }
+      }
+      lastActiveJobsCount = activeCount;
+
       const downloadsStatsLine = document.getElementById('downloads-stats-line');
       if (downloadsStatsLine) {
         if (jobs.length === 0) {
@@ -500,6 +512,12 @@ document.addEventListener('DOMContentLoaded', () => {
           queueBadge.style.display = 'none';
         }
       }
+
+      const signature = JSON.stringify(jobs.map(j => [j.id, j.status, Math.round(j.progress || 0), j.message, j.output_path]));
+      if (!forceRender && signature === lastJobsSignature) {
+        return;
+      }
+      lastJobsSignature = signature;
 
       if (jobs.length === 0) {
         jobsList.innerHTML = '<div class="empty-state">No active downloads right now.</div>';
@@ -539,7 +557,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  setInterval(loadJobs, 2000);
+  setInterval(() => {
+    if (!document.hidden) {
+      loadJobs();
+    }
+  }, 2000);
 
   // =========================================================
   // SPOTIFY-STYLE MUSIC LIBRARY & PERSISTENT PLAYER ENGINE
@@ -694,8 +716,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const list = (currentPlaybackQueue && currentPlaybackQueue.length) ? currentPlaybackQueue : getFilteredAndSortedTracks();
     if (!list.length) return;
     let nextIdx;
-    if (isShuffled) {
-      nextIdx = Math.floor(Math.random() * list.length);
+    if (isShuffled && list.length > 1) {
+      do {
+        nextIdx = Math.floor(Math.random() * list.length);
+      } while (nextIdx === currentPlayingIndex);
     } else {
       nextIdx = (currentPlayingIndex + 1) % list.length;
     }
@@ -710,8 +734,10 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     let prevIdx;
-    if (isShuffled) {
-      prevIdx = Math.floor(Math.random() * list.length);
+    if (isShuffled && list.length > 1) {
+      do {
+        prevIdx = Math.floor(Math.random() * list.length);
+      } while (prevIdx === currentPlayingIndex);
     } else {
       prevIdx = (currentPlayingIndex - 1 + list.length) % list.length;
     }
@@ -958,31 +984,35 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    // Group tracks by album
+    // Group tracks by album + album_artist/primary artist so same-named albums by different artists stay separate
     const albumMap = new Map();
     tracks.forEach(t => {
       const albName = t.album || 'Single Tracks';
-      if (!albumMap.has(albName)) {
-        albumMap.set(albName, []);
+      const primaryArtist = (t.album_artist || (t.artist || '').split(/[;,]/)[0] || 'Various Artists').trim();
+      const key = `${albName}|||${primaryArtist.toLowerCase()}`;
+      if (!albumMap.has(key)) {
+        albumMap.set(key, { name: albName, artist: primaryArtist, tracks: [] });
       }
-      albumMap.get(albName).push(t);
+      albumMap.get(key).tracks.push(t);
     });
 
     let html = '';
-    albumMap.forEach((albTracks, albName) => {
+    albumMap.forEach((group, key) => {
+      const albName = group.name;
+      const albTracks = group.tracks;
       const sample = albTracks[0];
-      const artist = sample.artist || 'Various Artists';
+      const artist = group.artist || sample.artist || 'Various Artists';
       const year = sample.year || (sample.downloaded_at ? sample.downloaded_at.slice(0, 4) : '');
       const coverUrl = `/api/cover?id=${sample.id}&album=${encodeURIComponent(albName)}`;
 
       html += `
-        <div class="album-card" data-album="${escapeHtml(albName)}">
+        <div class="album-card" data-album="${escapeHtml(albName)}" data-album-key="${escapeHtml(key)}">
           <div class="album-art-wrap">
             <img src="${coverUrl}" class="album-art" alt="${escapeHtml(albName)}" loading="lazy">
             <button type="button" class="album-more-btn" title="View Tracks" data-album="${escapeHtml(albName)}">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle><circle cx="5" cy="12" r="2"></circle></svg>
             </button>
-            <button type="button" class="album-play-btn" title="Play ${escapeHtml(albName)}" data-id="${sample.id}">
+            <button type="button" class="album-play-btn" title="Play ${escapeHtml(albName)}" data-id="${sample.id}" data-album-key="${escapeHtml(key)}">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
             </button>
           </div>
@@ -1017,10 +1047,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.target.closest('.album-play-btn')) return;
 
         // Clicking anywhere on the cover / card plays the album
-        const alb = card.dataset.album;
-        const albTracks = albumMap.get(alb);
-        if (albTracks && albTracks.length) {
-          playTrack(albTracks[0], albTracks);
+        const key = card.dataset.albumKey;
+        const group = albumMap.get(key);
+        if (group && group.tracks.length) {
+          playTrack(group.tracks[0], group.tracks);
         }
       });
     });
@@ -1030,10 +1060,11 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const id = parseInt(btn.dataset.id, 10);
+        const key = btn.dataset.albumKey;
         const tr = libraryTracks.find(t => t.id === id);
         if (tr) {
-          const alb = tr.album || 'Single Tracks';
-          const albTracks = albumMap.get(alb) || [tr];
+          const group = albumMap.get(key);
+          const albTracks = (group && group.tracks.length) ? group.tracks : [tr];
           playTrack(tr, albTracks);
         }
       });
@@ -1640,6 +1671,9 @@ document.addEventListener('DOMContentLoaded', () => {
           document.body.classList.remove('has-active-player');
           currentPlayingTrack = null;
         }
+        if (Array.isArray(currentPlaybackQueue)) {
+          currentPlaybackQueue = currentPlaybackQueue.filter(t => !selectedTrackIds.has(t.id));
+        }
         selectedTrackIds.clear();
         await loadLibrary(true);
       } else {
@@ -1698,6 +1732,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = await res.json();
       if (res.ok && data.success) {
         libraryTracks = libraryTracks.filter(t => t.id !== id);
+        selectedTrackIds.delete(id);
+        if (Array.isArray(currentPlaybackQueue)) {
+          currentPlaybackQueue = currentPlaybackQueue.filter(t => t.id !== id);
+        }
         updateLibraryStats();
         renderCurrentLibraryView();
         loadHomeStats();

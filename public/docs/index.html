@@ -204,7 +204,7 @@
                 <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
                 <span>Changelog</span>
               </div>
-              <span style="font-size: 0.65rem; background: var(--accent); color: #000; padding: 1px 6px; border-radius: 99px; font-weight: 800;">v1.3.2</span>
+              <span style="font-size: 0.65rem; background: var(--accent); color: #000; padding: 1px 6px; border-radius: 99px; font-weight: 800;">v1.3.3</span>
             </a>
           </li>
         </ul>
@@ -245,7 +245,7 @@
               </a>
             </div>
             <div class="badge-row">
-              <span class="meta-badge highlight">v1.3.2 Latest</span>
+              <span class="meta-badge highlight">v1.3.3 Latest</span>
               <span class="meta-badge">Orange Pi &amp; ARM64</span>
               <span class="meta-badge">Zero API Keys</span>
               <span class="meta-badge">Navidrome Subsonic Auto-Sync</span>
@@ -1132,12 +1132,40 @@ sudo chmod -R 775 storage/downloads/</code></pre>
 
           <div class="changelog-timeline">
             
+            <!-- v1.3.3 -->
+            <div class="changelog-release">
+              <div class="changelog-dot"></div>
+              <div class="changelog-header">
+                <span class="changelog-version">v1.3.3</span>
+                <span class="changelog-tag tag-latest">Latest</span>
+                <span class="changelog-date">December 2026</span>
+              </div>
+              <div class="changelog-card">
+                <h4><span class="badge-pill pill-fix">FIX</span> Bulk Operations, M3U Setting &amp; Static Path Guard</h4>
+                <ul>
+                  <li>Fixed <code>/api/playlist/create-m3u</code> ignoring the <code>save_m3u</code> user setting when disabled.</li>
+                  <li>Aligned <code>/api/library/bulk-update</code> with single-track editing to preserve cached cover art and <code>album_artist</code> ID3 tags.</li>
+                  <li>Added automatic empty album directory &amp; residual cover cleanup to <code>/api/library/bulk-delete</code>.</li>
+                  <li>Hardened public static directory prefix boundary checking in <code>App::run()</code>.</li>
+                </ul>
+
+                <h4><span class="badge-pill pill-fix">FIX</span> Player Queue, Album Grouping &amp; Downloads Polling</h4>
+                <ul>
+                  <li>Fixed album grid grouping to key by <em>Album + Artist</em> so same-named albums by different artists stay separate.</li>
+                  <li>Cleaned deleted tracks from <code>selectedTrackIds</code> and <code>currentPlaybackQueue</code> on single and bulk deletion.</li>
+                  <li>Prevented shuffle mode from repeating the current track back-to-back when multiple tracks are queued.</li>
+                  <li>Updated smart clipboard detection to recognize localized <code>open.spotify.com/intl-*/</code> links and <code>spotify:</code> URIs.</li>
+                  <li>Optimized Downloads polling to skip background tabs, prevent DOM flicker when unchanged, and auto-refresh Library on completion.</li>
+                </ul>
+              </div>
+            </div>
+
             <!-- v1.3.2 -->
             <div class="changelog-release">
               <div class="changelog-dot"></div>
               <div class="changelog-header">
                 <span class="changelog-version">v1.3.2</span>
-                <span class="changelog-tag tag-latest">Latest</span>
+                <span class="changelog-tag">Release</span>
                 <span class="changelog-date">November 2026</span>
               </div>
               <div class="changelog-card">
